@@ -33,6 +33,12 @@ def test_default_config_path_uses_user_config_directory() -> None:
     assert path.parent.name == "voicium"
 
 
+def test_default_config_path_respects_xdg_config_home(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+
+    assert default_config_path() == tmp_path / "voicium" / "config.toml"
+
+
 def test_transcription_for_runtime_mode_maps_profiles() -> None:
     assert transcription_for_runtime_mode("quality").model_profile == "large-v3-turbo-q5_0"
     assert transcription_for_runtime_mode("small-q8_0").model_profile == "small-q8_0"

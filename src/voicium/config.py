@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -138,6 +139,9 @@ class AppConfig:
 
 
 def default_config_path() -> Path:
+    config_home = os.environ.get("XDG_CONFIG_HOME")
+    if config_home:
+        return Path(config_home) / "voicium" / "config.toml"
     return Path.home() / ".config" / "voicium" / "config.toml"
 
 

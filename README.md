@@ -285,6 +285,10 @@ Selected items are shown as radio-style menu entries and are saved to:
 ~/.config/voicium/config.toml
 ```
 
+Voicium follows the XDG config directory convention. If `XDG_CONFIG_HOME` is set, the config is saved
+to `$XDG_CONFIG_HOME/voicium/config.toml`; otherwise it uses `~/.config/voicium/config.toml`.
+Package installation and reinstallation do not overwrite this user config.
+
 Example config:
 
 ```toml
