@@ -21,6 +21,17 @@ from voicium.transcription import (
     transcribe,
 )
 
+DAEMON_BANNER = """
+█████   █████    ███████    █████   █████████  █████ █████  █████ ██████   ██████
+░░███   ░░███   ███░░░░░███ ░░███   ███░░░░░███░░███ ░░███  ░░███ ░░██████ ██████
+ ░███    ░███  ███     ░░███ ░███  ███     ░░░  ░███  ░███   ░███  ░███░█████░███
+ ░███    ░███ ░███      ░███ ░███ ░███          ░███  ░███   ░███  ░███░░███ ░███
+ ░░███   ███  ░███      ░███ ░███ ░███          ░███  ░███   ░███  ░███ ░░░  ░███
+  ░░░█████░   ░░███     ███  ░███ ░░███     ███ ░███  ░███   ░███  ░███      ░███
+    ░░███      ░░░███████░   █████ ░░█████████  █████ ░░████████   █████     █████
+     ░░░         ░░░░░░░    ░░░░░   ░░░░░░░░░  ░░░░░   ░░░░░░░░   ░░░░░     ░░░░░
+""".strip()
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -232,6 +243,7 @@ def cuda_smoke_test_command(args: argparse.Namespace) -> int:
 
 
 def daemon_command(_args: argparse.Namespace) -> int:
+    print(DAEMON_BANNER)
     return DaemonService(config=load_config()).serve_forever()
 
 

@@ -101,6 +101,24 @@ def test_status_command_prints_daemon_status(capsys, monkeypatch) -> None:
     assert calls == [("status", 2.0)]
 
 
+def test_daemon_command_prints_banner(capsys, monkeypatch) -> None:
+    class FakeDaemonService:
+        def __init__(self, *, config) -> None:
+            self.config = config
+
+        def serve_forever(self) -> int:
+            return 0
+
+    monkeypatch.setattr("voicium.cli.DaemonService", FakeDaemonService)
+
+    exit_code = main(["daemon"])
+
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert "█████████" in captured.out
+
+
 def test_reload_command_sends_reload_config(capsys, monkeypatch) -> None:
     calls: list[tuple[str, float]] = []
 

@@ -148,6 +148,15 @@ Build the Ubuntu `.deb` package:
 ./scripts/build-deb.sh
 ```
 
+Build the `.deb` package with NVIDIA CUDA acceleration when the CUDA toolkit is installed:
+
+```bash
+VOICIUM_ENABLE_CUDA=1 ./scripts/build-deb.sh
+```
+
+The CUDA build requires `nvcc`. If `VOICIUM_ENABLE_CUDA` is left as `auto`, the package build enables
+CUDA only when `nvcc` is available; otherwise it builds the CPU package.
+
 Artifacts are written to:
 
 ```text
@@ -181,6 +190,13 @@ Check your environment:
 voicium healthcheck
 ```
 
+Check backend selection:
+
+```bash
+voicium backend select --backend auto
+voicium backend cuda-smoke-test
+```
+
 Show current config:
 
 ```bash
@@ -199,6 +215,18 @@ Or run it as a user service:
 systemctl --user daemon-reload
 systemctl --user enable --now voicium.service
 systemctl --user status voicium.service
+```
+
+The user service is the recommended installed-app mode. It starts Voicium automatically when the
+user systemd session starts.
+
+Manage the daemon:
+
+```bash
+systemctl --user status voicium.service
+systemctl --user restart voicium.service
+systemctl --user stop voicium.service
+systemctl --user disable --now voicium.service
 ```
 
 View daemon logs:

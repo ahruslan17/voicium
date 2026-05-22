@@ -12,6 +12,7 @@ VENV_DIR="${PACKAGE_ROOT}/opt/voicium"
 WHISPER_CPP_REF="${VOICIUM_WHISPER_CPP_REF:-v1.8.2}"
 WHISPER_CPP_SRC="${BUILD_DIR}/whisper.cpp"
 WHISPER_CPP_BUILD="${BUILD_DIR}/whisper.cpp-build"
+ENABLE_CUDA="${VOICIUM_ENABLE_CUDA:-auto}"
 
 rm -rf "${PACKAGE_ROOT}"
 mkdir -p \
@@ -31,15 +32,32 @@ fi
 git -C "${WHISPER_CPP_SRC}" fetch --depth 1 origin "${WHISPER_CPP_REF}"
 git -C "${WHISPER_CPP_SRC}" checkout --detach FETCH_HEAD
 rm -rf "${WHISPER_CPP_BUILD}"
+CUDA_CMAKE_ARGS=()
+if [ "${ENABLE_CUDA}" = "1" ] || [ "${ENABLE_CUDA}" = "true" ]; then
+  if ! command -v nvcc >/dev/null 2>&1; then
+    echo "VOICIUM_ENABLE_CUDA=${ENABLE_CUDA} requires nvcc from the CUDA toolkit." >&2
+    exit 1
+  fi
+  CUDA_CMAKE_ARGS=(-DGGML_CUDA=ON)
+elif [ "${ENABLE_CUDA}" = "auto" ] && command -v nvcc >/dev/null 2>&1; then
+  CUDA_CMAKE_ARGS=(-DGGML_CUDA=ON)
+elif [ "${ENABLE_CUDA}" != "auto" ] && [ "${ENABLE_CUDA}" != "0" ] && [ "${ENABLE_CUDA}" != "false" ]; then
+  echo "Unsupported VOICIUM_ENABLE_CUDA value: ${ENABLE_CUDA}" >&2
+  exit 1
+fi
 cmake -S "${WHISPER_CPP_SRC}" -B "${WHISPER_CPP_BUILD}" \
   -DCMAKE_BUILD_TYPE=Release \
   -DWHISPER_BUILD_TESTS=OFF \
   -DWHISPER_BUILD_EXAMPLES=ON \
   -DWHISPER_BUILD_SERVER=OFF \
-  -DGGML_NATIVE=OFF
+  -DGGML_NATIVE=OFF \
+  "${CUDA_CMAKE_ARGS[@]}"
 cmake --build "${WHISPER_CPP_BUILD}" --config Release --target whisper-cli --parallel
 install -m 0755 "${WHISPER_CPP_BUILD}/bin/whisper-cli" \
   "${PACKAGE_ROOT}/usr/lib/voicium/bin/whisper-cli"
+if [ "${#CUDA_CMAKE_ARGS[@]}" -gt 0 ]; then
+  ln -s whisper-cli "${PACKAGE_ROOT}/usr/lib/voicium/bin/whisper-cuda"
+fi
 install -m 0644 "${WHISPER_CPP_BUILD}"/src/libwhisper.so* \
   "${PACKAGE_ROOT}/usr/lib/voicium/lib/"
 install -m 0644 "${WHISPER_CPP_BUILD}"/ggml/src/libggml*.so* \

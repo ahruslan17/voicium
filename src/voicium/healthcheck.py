@@ -182,7 +182,7 @@ def check_nvidia(command_runner: CommandRunner) -> CheckResult:
     result = command_runner(
         [
             "nvidia-smi",
-            "--query-gpu=name,memory.total,driver_version,cuda_version",
+            "--query-gpu=name,memory.total,driver_version",
             "--format=csv,noheader",
         ]
     )

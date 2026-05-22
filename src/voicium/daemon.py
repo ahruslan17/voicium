@@ -189,6 +189,7 @@ class DaemonService:
         except (AudioError, TranscriptionError, OSError, RuntimeError) as error:
             with self._lock:
                 self._fail(str(error))
+                print(f"[voicium error] pipeline failed: {error}", flush=True)
                 log_timing("pipeline.failed_total", total_started_at)
                 return
 

@@ -23,6 +23,15 @@ def test_parse_nvidia_smi_csv_returns_gpu_details() -> None:
     assert gpu.cuda_version == "12.4"
 
 
+def test_parse_nvidia_smi_csv_accepts_driver_only_query() -> None:
+    gpu = parse_nvidia_smi_csv("RTX 4090, 24564 MiB, 550.1")
+
+    assert gpu.name == "RTX 4090"
+    assert gpu.memory_total == "24564 MiB"
+    assert gpu.driver_version == "550.1"
+    assert gpu.cuda_version == "unknown"
+
+
 def test_parse_nvidia_smi_csv_rejects_empty_output() -> None:
     with pytest.raises(BackendError, match="no GPU data"):
         parse_nvidia_smi_csv("")

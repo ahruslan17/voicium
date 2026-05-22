@@ -30,7 +30,7 @@ class NvidiaGpu:
     name: str
     memory_total: str
     driver_version: str
-    cuda_version: str
+    cuda_version: str = "unknown"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,14 +50,14 @@ def parse_nvidia_smi_csv(output: str) -> NvidiaGpu:
         raise BackendError("nvidia-smi returned no GPU data")
 
     parts = [part.strip() for part in line.split(",")]
-    if len(parts) != 4:
+    if len(parts) not in {3, 4}:
         raise BackendError(f"Unable to parse nvidia-smi output: {line}")
 
     return NvidiaGpu(
         name=parts[0],
         memory_total=parts[1],
         driver_version=parts[2],
-        cuda_version=parts[3],
+        cuda_version=parts[3] if len(parts) == 4 else "unknown",
     )
 
 
@@ -69,7 +69,7 @@ def detect_nvidia_gpu(*, command_runner: CommandRunner | None = None) -> NvidiaG
     result = runner(
         [
             "nvidia-smi",
-            "--query-gpu=name,memory.total,driver_version,cuda_version",
+            "--query-gpu=name,memory.total,driver_version",
             "--format=csv,noheader",
         ]
     )
