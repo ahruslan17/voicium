@@ -346,6 +346,8 @@ class DaemonService:
         if event.key_code is not None and event.key_code != self.config.hotkey.key:
             return None
         if event.pressed:
+            if self.state == DaemonState.RECORDING:
+                return self.stop_recording()
             return self.start_recording()
         return self.stop_recording()
 
@@ -583,7 +585,10 @@ def _append_hotkey_menu(gtk: object, menu: object, config: AppConfig) -> None:
         item = _choice_menu_item(gtk, key, group=group, selected=key == config.hotkey.key)
         group = group or item
         item.connect(
-            "activate", lambda _item, selected=key: _send_tray_command(f"set_hotkey:{selected}")
+            "activate",
+            lambda menu_item, selected=key: _send_active_choice_command(
+                menu_item, f"set_hotkey:{selected}"
+            ),
         )
         submenu.append(item)
     parent = gtk.MenuItem(label="Hotkey")
@@ -601,7 +606,9 @@ def _append_audio_input_menu(gtk: object, menu: object, config: AppConfig) -> No
         selected=config.audio.input_device is None,
     )
     group = default_item
-    default_item.connect("activate", lambda _item: _send_tray_command("set_audio_input:"))
+    default_item.connect(
+        "activate", lambda menu_item: _send_active_choice_command(menu_item, "set_audio_input:")
+    )
     submenu.append(default_item)
 
     try:
@@ -641,7 +648,9 @@ def _append_audio_input_devices(
         )
         item.connect(
             "activate",
-            lambda _item, selected=device.name: _send_tray_command(f"set_audio_input:{selected}"),
+            lambda menu_item, selected=device.name: _send_active_choice_command(
+                menu_item, f"set_audio_input:{selected}"
+            ),
         )
         submenu.append(item)
 
@@ -660,7 +669,9 @@ def _append_runtime_mode_menu(gtk: object, menu: object, config: AppConfig) -> N
         group = group or item
         item.connect(
             "activate",
-            lambda _item, selected=runtime_mode: _send_tray_command(f"set_runtime_mode:{selected}"),
+            lambda menu_item, selected=runtime_mode: _send_active_choice_command(
+                menu_item, f"set_runtime_mode:{selected}"
+            ),
         )
         submenu.append(item)
     parent = gtk.MenuItem(label="Transcription Model")
@@ -686,6 +697,13 @@ def _choice_menu_item(gtk: object, label: str, *, group: object | None, selected
     item = gtk.RadioMenuItem.new_with_label_from_widget(group, label)
     item.set_active(selected)
     return item
+
+
+def _send_active_choice_command(menu_item: object, command: str) -> None:
+    get_active = getattr(menu_item, "get_active", None)
+    if callable(get_active) and not get_active():
+        return
+    _send_tray_command(command)
 
 
 def _send_tray_command(command: str) -> None:

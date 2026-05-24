@@ -25,6 +25,8 @@ from voicium.daemon import (
     _append_paste_menu,
     _append_runtime_mode_menu,
     _apply_tray_event,
+    _build_status_icon_menu,
+    _send_active_choice_command,
     listen_evdev_hotkey,
     send_command,
     should_fallback_to_quality,
@@ -210,6 +212,36 @@ def test_daemon_applies_hotkey_change_without_listener_restart(tmp_path: Path) -
     _wait_for_state(service, DaemonState.IDLE)
 
     assert ignored_stop is None
+    assert start is not None
+    assert stop is not None
+    assert len(paths) == 1
+
+
+def test_repeated_hotkey_press_stops_recording_when_release_was_missed(tmp_path: Path) -> None:
+    paths: list[Path] = []
+
+    def recorder_factory(path: Path) -> StreamingRecorder:
+        paths.append(path)
+
+        def process_factory(_args: list[str]) -> FakeProcess:
+            path.write_bytes(b"wav")
+            return FakeProcess()
+
+        return StreamingRecorder(path, process_factory=process_factory)
+
+    service = DaemonService(
+        config=AppConfig.default(),
+        config_loader=AppConfig.default,
+        recorder_factory=recorder_factory,
+        transcriber=lambda _request: "готово",
+        paste_inserter=lambda _text: PasteResult(PasteMode.COPIED, "copied"),
+        history_writer=lambda _text, _raw, _result: None,
+    )
+
+    start = service._handle_hotkey_event(HotkeyEvent(pressed=True, key_code="KEY_RIGHTCTRL"))
+    stop = service._handle_hotkey_event(HotkeyEvent(pressed=True, key_code="KEY_RIGHTCTRL"))
+    _wait_for_state(service, DaemonState.IDLE)
+
     assert start is not None
     assert stop is not None
     assert len(paths) == 1
@@ -529,14 +561,10 @@ def test_apply_tray_event_switches_indicator_attention(monkeypatch) -> None:
     monkeypatch.setattr("voicium.daemon.show_transcript_notification", notified.append)
 
     _apply_tray_event(
-        TrayEvent(DaemonState.RECORDING, "recording"),
-        FakeIndicator(),
-        FakeAppIndicator,
+        TrayEvent(DaemonState.RECORDING, "recording"), FakeIndicator(), FakeAppIndicator
     )
     _apply_tray_event(
-        TrayEvent(DaemonState.IDLE, "done", "готово"),
-        FakeIndicator(),
-        FakeAppIndicator,
+        TrayEvent(DaemonState.IDLE, "done", "готово"), FakeIndicator(), FakeAppIndicator
     )
 
     assert ("status", "attention") in calls
@@ -577,7 +605,29 @@ def test_append_audio_input_menu_lists_devices(monkeypatch) -> None:
     assert parent.label == "Microphone"
     assert [item.label for item in submenu.items] == ["System default", "Test Mic"]
     assert [item.active for item in submenu.items] == [False, True]
-    assert commands == ["set_audio_input:", "set_audio_input:alsa_input.test"]
+    assert commands == ["set_audio_input:alsa_input.test"]
+
+
+def test_build_status_icon_menu_reads_saved_config(monkeypatch, tmp_path: Path) -> None:
+    config_path = tmp_path / "config.toml"
+    save_config(
+        AppConfig.default().with_audio_input_device("alsa_input.test").with_runtime_mode(
+            "medium-q5_0"
+        ),
+        config_path,
+    )
+    monkeypatch.setattr("voicium.config.default_config_path", lambda: config_path)
+    monkeypatch.setattr(
+        "voicium.daemon.list_input_devices",
+        lambda: [types.SimpleNamespace(name="alsa_input.test", description="Test Mic")],
+    )
+
+    menu = _build_status_icon_menu(FakeGtk)
+
+    microphone_menu = menu.items[3].submenu
+    model_menu = menu.items[4].submenu
+    assert [item.active for item in microphone_menu.items] == [False, True]
+    assert [item.active for item in model_menu.items] == [False, False, True, False]
 
 
 def test_append_hotkey_menu_marks_selected_key() -> None:
@@ -629,6 +679,21 @@ def test_append_paste_menu_marks_auto_paste_state(monkeypatch) -> None:
     assert commands == ["set_auto_paste:true"]
 
 
+def test_inactive_radio_menu_activation_does_not_send_command(monkeypatch) -> None:
+    commands: list[str] = []
+    monkeypatch.setattr("voicium.daemon._send_tray_command", commands.append)
+
+    inactive = FakeGtk.RadioMenuItem("small-q8_0", group=None)
+    inactive.set_active(False)
+    active = FakeGtk.RadioMenuItem("medium-q5_0", group=None)
+    active.set_active(True)
+
+    _send_active_choice_command(inactive, "set_runtime_mode:small-q8_0")
+    _send_active_choice_command(active, "set_runtime_mode:medium-q5_0")
+
+    assert commands == ["set_runtime_mode:medium-q5_0"]
+
+
 class FakeGtk:
     class Menu:
         def __init__(self) -> None:
@@ -636,6 +701,12 @@ class FakeGtk:
 
         def append(self, item: object) -> None:
             self.items.append(item)
+
+        def show_all(self) -> None:
+            return
+
+    class SeparatorMenuItem:
+        pass
 
     class MenuItem:
         def __init__(self, label: str) -> None:
@@ -668,6 +739,9 @@ class FakeGtk:
 
         def set_active(self, active: bool) -> None:
             self.active = active
+
+        def get_active(self) -> bool:
+            return self.active
 
     class CheckMenuItem(MenuItem):
         def __init__(self, label: str) -> None:
