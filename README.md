@@ -1,19 +1,19 @@
 # Voicium
 
 <p align="center">
-  <b>Fast local-first Russian push-to-talk dictation for Ubuntu.</b>
+  <b>Local-first push-to-talk dictation for Ubuntu, powered by Whisper.</b>
 </p>
 
 <p align="center">
-  Hold a hotkey, speak, release it, and get recognized text in your clipboard.
+  Hold a hotkey, speak, release it, and get recognized text in your clipboard without sending audio to a cloud API.
 </p>
 
 <p align="center">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white">
   <img alt="Ubuntu" src="https://img.shields.io/badge/Ubuntu-24.04-E95420?style=for-the-badge&logo=ubuntu&logoColor=white">
-  <img alt="GNOME" src="https://img.shields.io/badge/GNOME-Wayland%20%2F%20X11-4A86CF?style=for-the-badge&logo=gnome&logoColor=white">
-  <img alt="Whisper" src="https://img.shields.io/badge/Whisper-Local%20STT-111827?style=for-the-badge">
-  <img alt="NVIDIA" src="https://img.shields.io/badge/NVIDIA-CUDA%20optional-76B900?style=for-the-badge&logo=nvidia&logoColor=white">
+  <img alt="Whisper" src="https://img.shields.io/badge/Whisper-local%20STT-111827?style=for-the-badge">
+  <img alt="CUDA" src="https://img.shields.io/badge/CUDA-optional-76B900?style=for-the-badge&logo=nvidia&logoColor=white">
+  <img alt="License" src="https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge">
 </p>
 
 <p align="center">
@@ -24,64 +24,89 @@
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-history-003B57?style=flat-square&logo=sqlite&logoColor=white">
 </p>
 
----
+## Overview
+
+Voicium is a small Linux desktop daemon for private voice dictation. It records audio while a
+push-to-talk key is held, transcribes it locally with Whisper-compatible models, post-processes the
+result, and copies the text to the clipboard.
+
+The current product focus is Russian dictation on Ubuntu GNOME, but the transcription stack uses
+multilingual Whisper models. Other languages can be used by passing an explicit language code to the
+CLI or by changing the config; Russian-specific post-processing remains enabled in the desktop daemon.
 
 ## Why Voicium
 
-Voicium is a desktop productivity daemon for Russian dictation. It is built for a simple workflow:
+- Local-first by default: microphone audio is processed on your machine.
+- Fast push-to-talk workflow: no browser tab, no cloud API key, no manual file upload.
+- Ubuntu desktop integration: global hotkey, tray menu, clipboard, notifications, and systemd user service.
+- Model/runtime choices: low-latency CPU mode, balanced mode, quality mode, and optional CUDA backend.
+- Practical dictation features: Russian punctuation commands, replacement dictionary, transcript history, and repeat/copy from history.
+- Hackable Python codebase: small modules, `uv`, `ruff`, `pytest`, and Debian packaging scripts.
 
-1. Hold a configured push-to-talk key.
-2. Speak Russian.
-3. Release the key.
-4. Text is transcribed locally.
-5. Text is copied to clipboard immediately.
+## Demo Workflow
 
-The project targets Ubuntu desktop users who want fast local dictation without sending audio to a cloud API.
-
-## Features
-
-- Local Russian speech recognition.
-- Push-to-talk daemon with global `evdev` hotkey listener.
-- Tray menu for runtime settings.
-- Microphone selection from the tray menu.
-- Runtime mode selection: `quality`, `fast`, `balanced`.
-- Fast clipboard copy on Wayland and X11.
-- Optional auto-paste infrastructure.
-- SQLite transcription history.
-- NVIDIA/CUDA detection with CPU fallback.
-- GitLab CI for linting, tests, Python build, and `.deb` packaging.
-
-## Architecture
+```text
+Hold hotkey -> speak -> release hotkey -> local Whisper transcription -> clipboard -> paste anywhere
+```
 
 ```mermaid
 flowchart LR
     A[Hotkey down/up] --> B[Voicium daemon]
     B --> C[Microphone recorder]
-    C --> D[Local transcription]
-    D --> E[Russian post-processing]
+    C --> D[Local Whisper runtime]
+    D --> E[Post-processing]
     E --> F[Clipboard]
     F --> G[Focused app]
     B --> H[Tray settings]
     B --> I[SQLite history]
-    D --> J[CPU fallback]
+    D --> J[CPU]
     D --> K[CUDA when available]
 ```
 
-## Technology Stack
+## Status
 
-| Area | Technology |
+Voicium is early software. It is usable as a personal Ubuntu dictation tool, but the public API and
+packaging flow may still change before a stable release.
+
+| Area | Status |
 | --- | --- |
-| Language | Python 3.12 |
-| Dependency manager | `uv` |
-| Lint / format | `ruff` |
-| Tests | `pytest` |
-| Audio capture | `ffmpeg` + PulseAudio/PipeWire source names |
-| Hotkeys | `evdev` |
-| Clipboard | `wl-copy`, `xclip`, `xsel` |
-| Desktop integration | AppIndicator / AyatanaAppIndicator |
-| Runtime service | `systemd --user` |
-| History | SQLite |
-| Packaging | `.deb` via `dpkg-deb` |
+| Ubuntu 24.04 GNOME | Primary target |
+| Wayland / X11 clipboard | Supported |
+| Russian dictation | Primary workflow |
+| Other Whisper languages | Supported through explicit language/profile settings |
+| CUDA | Optional, best-effort acceleration |
+| macOS / Windows | Not supported |
+
+## Features
+
+- Push-to-talk daemon with a global `evdev` hotkey listener.
+- Local transcription through bundled or external `whisper.cpp` runtime.
+- Optional Hugging Face Transformers backend for the legacy Russian profile.
+- Runtime model selection from tray menu.
+- Microphone selection from tray menu.
+- Clipboard copy on Wayland and X11.
+- Optional auto-paste with clipboard fallback.
+- SQLite transcription history.
+- NVIDIA/CUDA detection with CPU fallback.
+- Healthcheck command for desktop dependencies.
+- `.deb` package build for Ubuntu.
+- GitLab CI for linting, tests, Python build, and package build.
+
+## Language Support
+
+Voicium uses Whisper-compatible models, so the underlying speech recognition is multilingual when a
+multilingual profile is selected.
+
+| Use case | Recommended setting |
+| --- | --- |
+| Russian dictation | Default config or `--lang ru` |
+| English dictation | `--lang en` with a Whisper profile such as `small-q8_0` or `large-v3-turbo-q5_0` |
+| Best multilingual quality | `large-v3-turbo-q5_0` profile |
+| Russian-only quality profile | `russian` profile, requires Transformers dependencies |
+
+Important current limitation: the desktop daemon always runs Russian post-processing after
+transcription. This is useful for commands like `запятая`, `точка`, and `новая строка`, but it is not
+yet a general multilingual post-processing system.
 
 ## Requirements
 
@@ -91,11 +116,11 @@ Target environment:
 - GNOME desktop;
 - X11 or Wayland session;
 - Python 3.12;
-- `uv` for source builds;
 - microphone available through PulseAudio/PipeWire;
-- `input` device permissions for global hotkeys.
+- `input` device permissions for global hotkeys;
+- `uv` for source development.
 
-System packages commonly needed for local usage:
+Install common desktop dependencies:
 
 ```bash
 sudo apt update
@@ -110,7 +135,7 @@ sudo apt install -y \
   python3-gi
 ```
 
-For push-to-talk access, add your user to the `input` group:
+Allow global hotkey access:
 
 ```bash
 sudo usermod -aG input "$USER"
@@ -118,13 +143,211 @@ sudo usermod -aG input "$USER"
 
 Log out and log back in after changing groups.
 
-## Build From Source
-
-Clone the repository and install dependencies:
+## Quick Start From Source
 
 ```bash
 git clone <repo-url> voicium
 cd voicium
+uv sync --frozen
+uv run voicium healthcheck
+uv run voicium record-transcribe --duration 5 --lang ru
+```
+
+Run the daemon in the foreground:
+
+```bash
+uv run voicium daemon
+```
+
+Or use manual start/stop commands against a running daemon:
+
+```bash
+uv run voicium start
+uv run voicium stop
+uv run voicium status
+```
+
+## Install As Ubuntu Package
+
+Build the package:
+
+```bash
+./scripts/build-deb.sh
+```
+
+Install or reinstall it:
+
+```bash
+sudo apt install --reinstall ./dist/deb/voicium_0.1.0_all.deb
+```
+
+The package installs:
+
+| Path | Purpose |
+| --- | --- |
+| `/usr/bin/voicium` | CLI entrypoint |
+| `/opt/voicium` | isolated Python runtime |
+| `/usr/lib/systemd/user/voicium.service` | user daemon unit |
+| `/usr/share/doc/voicium` | packaged documentation |
+
+Enable the user service:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now voicium.service
+systemctl --user status voicium.service
+```
+
+View logs:
+
+```bash
+journalctl --user -u voicium.service -n 100 --no-pager
+```
+
+## CLI Examples
+
+Transcribe an existing WAV file:
+
+```bash
+voicium transcribe sample.wav --lang ru --profile small-q8_0
+```
+
+Record a short phrase and keep the audio file:
+
+```bash
+voicium record-transcribe --duration 5 --lang ru --keep-audio sample.wav
+```
+
+List microphone inputs:
+
+```bash
+voicium audio inputs
+```
+
+Inspect backend selection:
+
+```bash
+voicium backend select --backend auto
+voicium backend cuda-smoke-test
+```
+
+Download models explicitly:
+
+```bash
+voicium models download small-q8_0
+voicium models download medium-q5_0
+voicium models download large-v3-turbo-q5_0
+voicium models download russian
+```
+
+Inspect transcript history:
+
+```bash
+voicium history list --limit 20
+voicium history copy 1
+voicium history repeat 1
+```
+
+## Runtime Profiles
+
+| Profile | Runtime | Best for |
+| --- | --- | --- |
+| `small-q8_0` | `whisper.cpp` | Default CPU quality/speed balance |
+| `small` | `whisper.cpp` | Better small-model quality |
+| `medium-q5_0` | `whisper.cpp` | Balanced quality on stronger machines |
+| `large-v3-turbo-q5_0` | `whisper.cpp` | Best multilingual quality currently wired into Voicium |
+| `russian` | Hugging Face Transformers | Russian-only quality profile |
+
+Models are stored under:
+
+```text
+~/.local/share/voicium/models
+```
+
+The `russian` profile requires optional Transformers dependencies:
+
+```bash
+uv sync --extra transformers
+```
+
+## Configuration
+
+Voicium follows the XDG config directory convention. By default, user config is stored at:
+
+```text
+~/.config/voicium/config.toml
+```
+
+If `XDG_CONFIG_HOME` is set, Voicium uses:
+
+```text
+$XDG_CONFIG_HOME/voicium/config.toml
+```
+
+Show the active default config:
+
+```bash
+voicium config show
+```
+
+Example config:
+
+```toml
+[general]
+language = "ru"
+mode = "push_to_talk"
+history_enabled = true
+save_audio = false
+
+[hotkey]
+backend = "evdev"
+key = "KEY_RIGHTCTRL"
+
+[audio]
+input_device = "alsa_input.usb-Web-camera.analog-stereo"
+
+[transcription]
+backend = "auto"
+model_profile = "small-q8_0"
+runtime_mode = "small-q8_0"
+preload_model = true
+
+[paste]
+auto_paste = false
+restore_clipboard = false
+restore_delay_ms = 500
+fallback_to_clipboard = true
+notify = true
+
+[russian.replacements]
+"опенкод" = "OpenCode"
+"гитлаб" = "GitLab"
+"докер" = "Docker"
+"кубернетис" = "Kubernetes"
+"пайтон" = "Python"
+"постгрес" = "Postgres"
+```
+
+Package installation and reinstallation do not overwrite this user config.
+
+## Clipboard And Privacy
+
+Voicium prioritizes not losing recognized text.
+
+- On Wayland, it uses `wl-copy`.
+- On X11, it uses `xclip` or `xsel`.
+- If auto-paste is disabled or unavailable, text remains in the clipboard.
+- `auto_paste = false` by default, so Voicium only copies recognized text.
+- When `auto_paste = true`, Voicium copies the text and then sends `Ctrl+V` to the active field.
+
+Audio is transcribed locally by the selected runtime. Model downloads are fetched from their upstream
+hosting locations when a model is missing or downloaded manually.
+
+## Development
+
+Set up the repository:
+
+```bash
 uv sync --frozen
 ```
 
@@ -142,243 +365,24 @@ Build Python artifacts:
 uv build
 ```
 
-Build the Ubuntu `.deb` package:
+Build the Debian package:
 
 ```bash
 ./scripts/build-deb.sh
 ```
 
-Build the `.deb` package with NVIDIA CUDA acceleration when the CUDA toolkit is installed:
+Build with CUDA support when the CUDA toolkit is installed:
 
 ```bash
 VOICIUM_ENABLE_CUDA=1 ./scripts/build-deb.sh
 ```
 
-The CUDA build requires `nvcc`. If `VOICIUM_ENABLE_CUDA` is left as `auto`, the package build enables
-CUDA only when `nvcc` is available; otherwise it builds the CPU package.
-
-Artifacts are written to:
-
-```text
-dist/voicium-0.1.0.tar.gz
-dist/voicium-0.1.0-py3-none-any.whl
-dist/deb/voicium_0.1.0_all.deb
-```
-
-## Install The Package
-
-Install or reinstall the generated Debian package:
-
-```bash
-sudo apt install --reinstall ./dist/deb/voicium_0.1.0_all.deb
-```
-
-The package installs:
-
-| Path | Purpose |
-| --- | --- |
-| `/usr/bin/voicium` | CLI entrypoint |
-| `/opt/voicium` | isolated Python runtime |
-| `/usr/lib/systemd/user/voicium.service` | user daemon unit |
-| `/usr/share/doc/voicium` | packaged documentation |
-
-## First Run
-
-Check your environment:
-
-```bash
-voicium healthcheck
-```
-
-Check backend selection:
-
-```bash
-voicium backend select --backend auto
-voicium backend cuda-smoke-test
-```
-
-Show current config:
-
-```bash
-voicium config show
-```
-
-Start the daemon in the foreground:
-
-```bash
-voicium daemon
-```
-
-Or run it as a user service:
-
-```bash
-systemctl --user daemon-reload
-systemctl --user enable --now voicium.service
-systemctl --user status voicium.service
-```
-
-The user service is the recommended installed-app mode. It starts Voicium automatically when the
-user systemd session starts.
-
-Manage the daemon:
-
-```bash
-systemctl --user status voicium.service
-systemctl --user restart voicium.service
-systemctl --user stop voicium.service
-systemctl --user disable --now voicium.service
-```
-
-View daemon logs:
-
-```bash
-journalctl --user -u voicium.service -n 100 --no-pager
-```
-
-## Usage
-
-Default flow:
-
-1. Start the daemon.
-2. Open the tray menu.
-3. Select the microphone.
-4. Select the hotkey.
-5. Select transcription mode.
-6. Hold the hotkey and speak.
-7. Release the hotkey.
-8. Paste the recognized text from clipboard.
-
-Manual control is also available:
-
-```bash
-voicium start
-voicium stop
-voicium status
-```
-
-Record and transcribe one short phrase from the terminal:
-
-```bash
-voicium record-transcribe --duration 5
-```
-
-Transcribe an existing WAV file:
-
-```bash
-voicium transcribe sample.wav --lang ru
-```
-
-## Tray Settings
-
-The tray menu exposes runtime choices:
-
-| Menu | What It Controls | Runtime Behavior |
-| --- | --- | --- |
-| `Hotkey` | push-to-talk key | applies without restarting the daemon |
-| `Microphone` | PulseAudio/PipeWire input source | applies to the next recording |
-| `Transcription Mode` | model/runtime profile | applies to the next transcription |
-| `Paste` | auto-paste toggle | applies to the next transcription |
-
-Selected items are shown as radio-style menu entries and are saved to:
-
-```text
-~/.config/voicium/config.toml
-```
-
-Voicium follows the XDG config directory convention. If `XDG_CONFIG_HOME` is set, the config is saved
-to `$XDG_CONFIG_HOME/voicium/config.toml`; otherwise it uses `~/.config/voicium/config.toml`.
-Package installation and reinstallation do not overwrite this user config.
-
-Example config:
-
-```toml
-[hotkey]
-backend = "evdev"
-key = "KEY_F8"
-
-[audio]
-input_device = "alsa_input.usb-Web-camera.analog-stereo"
-
-[general]
-language = "auto"
-
-[transcription]
-backend = "auto"
-model_profile = "fast"
-runtime_mode = "fast"
-
-[paste]
-auto_paste = false
-fallback_to_clipboard = true
-notify = true
-```
-
-## Runtime Modes
-
-| Mode | Profile | Best For |
-| --- | --- | --- |
-| `quality` | whisper.cpp large-v3-turbo quantized model | best multilingual recognition quality |
-| `fast` | whisper.cpp small quantized model | low latency and fast startup |
-| `balanced` | whisper.cpp medium quantized model | middle ground |
-
-`fast` is the default mode. It is designed to start quickly and avoid a heavy first-run download.
-The default language is `auto`, so Russian speech stays Russian, English speech stays English, and
-mixed dictation is handled by Whisper language detection instead of forced translation.
-
-The legacy `russian` profile uses a large Hugging Face model and can take a long time to download
-if selected or downloaded manually. It is not the default because it is optimized for Russian-only
-dictation.
-
-Download models:
-
-```bash
-voicium models download russian
-voicium models download fast
-voicium models download balanced
-voicium models download accurate
-```
-
-Models are stored under:
-
-```text
-~/.local/share/voicium/models
-```
-
-## Clipboard Behavior
-
-Voicium prioritizes not losing recognized text.
-
-- On Wayland, it uses `wl-copy`.
-- On X11, it uses `xclip` or `xsel`.
-- Clipboard copy is optimized for low latency.
-- If auto-paste is disabled or unavailable, text remains in clipboard.
-- `auto_paste = false` by default, so Voicium only copies text to clipboard.
-- When `auto_paste = true`, Voicium copies the text and then sends `Ctrl+V` to the active field.
-
-## Developer Workflow
-
-Common commands:
-
-```bash
-uv sync --frozen
-uv run ruff check
-uv run ruff format --check
-uv run pytest
-uv build
-./scripts/build-deb.sh
-```
-
-Run the CLI from source:
-
-```bash
-uv run voicium --help
-uv run voicium healthcheck
-uv run voicium config show
-```
+If `VOICIUM_ENABLE_CUDA` is left as `auto`, the package build enables CUDA only when `nvcc` is
+available; otherwise it builds the CPU package.
 
 ## Troubleshooting
 
-Healthcheck is the first diagnostic tool:
+Start with the built-in healthcheck:
 
 ```bash
 voicium healthcheck
@@ -388,11 +392,6 @@ List microphones known to PulseAudio/PipeWire:
 
 ```bash
 pactl list sources
-```
-
-Check current default source:
-
-```bash
 pactl get-default-source
 ```
 
@@ -411,21 +410,58 @@ voicium backend select --backend auto
 voicium backend cuda-smoke-test
 ```
 
+Inspect daemon logs:
+
+```bash
+journalctl --user -u voicium.service -n 100 --no-pager
+```
+
+## Project Layout
+
+```text
+src/voicium/          Python package
+tests/                pytest suite
+scripts/build-deb.sh  Ubuntu package builder
+resources/systemd/    systemd user service
+docs/                 design and release notes
+AGENTS.md             instructions for AI coding agents
+```
+
+## Contributing
+
+Contributions are welcome, especially around desktop compatibility, language handling, packaging,
+documentation, and tests.
+
+Before opening a merge request or pull request:
+
+```bash
+uv run ruff check
+uv run ruff format --check
+uv run pytest
+```
+
+Please keep changes focused, avoid unrelated refactors, and document user-visible behavior changes in
+this README when needed.
+
+## Roadmap Ideas
+
+- Separate language-specific post-processing from generic transcription.
+- Improve auto language detection behavior for `whisper.cpp` profiles.
+- Add screenshots or a short demo recording.
+- Publish signed release artifacts.
+- Add issue templates and a contribution guide.
+- Expand installation docs beyond Ubuntu GNOME after real testing.
+
 ## Documentation
 
 - [Ubuntu MVP Plan](docs/ubuntu-mvp-plan.md)
 - [Advanced Architecture](docs/ubuntu-advanced-architecture.md)
 - [Release Candidate Guide](docs/ubuntu-release-candidate.md)
 
-## Current Scope
+## License
 
-Voicium is currently focused on the Ubuntu MVP path:
+Voicium is distributed under the MIT License.
 
-- Russian dictation;
-- local transcription;
-- tray-controlled runtime settings;
-- `.deb` package;
-- GNOME desktop integration;
-- CPU fallback when CUDA is unavailable.
-
-OpenAI-compatible enhancement is intentionally deferred for this release line.
+Whisper model files and third-party runtime components are provided by their respective upstream
+projects and may have separate licenses. Review upstream model and runtime licenses before
+redistributing packaged artifacts.
