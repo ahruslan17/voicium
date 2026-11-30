@@ -68,6 +68,11 @@ python3 -m venv --system-site-packages "${VENV_DIR}"
 "${VENV_DIR}/bin/pip" install -r "${BUILD_DIR}/requirements.txt"
 "${VENV_DIR}/bin/pip" install "${ROOT_DIR}"
 
+# Venv entry points reference the build tree in their shebang. Rewrite it to
+# the final install path so the package does not depend on the build directory.
+find "${VENV_DIR}/bin" -maxdepth 1 -type f -exec sed -i \
+  "1s|^#!${VENV_DIR}/bin/python[0-9.]*|#!/opt/voicium/bin/python3|" {} +
+
 cat > "${PACKAGE_ROOT}/usr/bin/voicium" <<'EOF'
 #!/usr/bin/env sh
 export PATH="/usr/lib/voicium/bin:${PATH}"
