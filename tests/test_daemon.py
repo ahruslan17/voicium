@@ -513,6 +513,50 @@ def test_evdev_listener_reads_from_all_matching_keyboards(monkeypatch) -> None:
     assert event.key_code == "KEY_RIGHTCTRL"
 
 
+def test_evdev_listener_reopens_keyboard_after_usb_reconnect(monkeypatch) -> None:
+    class FakeEvent:
+        type = 1
+
+    class FakeKeyEvent:
+        keycode: ClassVar[list[str]] = ["KEY_RIGHTCTRL"]
+        keystate = 1
+        key_hold = 2
+        key_down = 1
+
+    opened: list[str] = []
+
+    class FakeDevice:
+        def __init__(self, path: str) -> None:
+            self.path = path
+            opened.append(path)
+
+        def capabilities(
+            self, verbose: bool = False
+        ) -> dict[tuple[str, int], list[tuple[str, int]]]:
+            return {("EV_KEY", 1): [("KEY_RIGHTCTRL", 97)]}
+
+        def read_loop(self):
+            yield FakeEvent()
+            raise OSError(19, "No such device")
+
+    paths = ["/dev/input/event1"]
+    fake_evdev = types.SimpleNamespace(
+        InputDevice=FakeDevice,
+        list_devices=lambda: list(paths),
+        ecodes=types.SimpleNamespace(EV_KEY=1),
+        categorize=lambda _event: FakeKeyEvent(),
+    )
+    monkeypatch.setitem(sys.modules, "evdev", fake_evdev)
+
+    listener = listen_evdev_hotkey("KEY_RIGHTCTRL", rescan_seconds=0.01)
+    assert next(listener).key_code == "KEY_RIGHTCTRL"
+    assert opened == ["/dev/input/event1"]
+
+    paths[:] = ["/dev/input/event2"]
+    assert next(listener).key_code == "KEY_RIGHTCTRL"
+    assert opened == ["/dev/input/event1", "/dev/input/event2"]
+
+
 def test_daemon_emits_tray_events_for_recording_and_completion(tmp_path: Path) -> None:
     def recorder_factory(path: Path) -> StreamingRecorder:
         def process_factory(_args: list[str]) -> FakeProcess:
