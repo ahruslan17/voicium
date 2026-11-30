@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -464,7 +465,11 @@ def should_fallback_to_quality(error_message: str, profile_name: str) -> bool:
     return "whisper.cpp binary not found" in error_message
 
 
-def listen_evdev_hotkey(_key_code: str) -> Iterator[HotkeyEvent]:
+def listen_evdev_hotkey(
+    _key_code: str,
+    *,
+    rescan_seconds: float = 1.0,
+) -> Iterator[HotkeyEvent]:
     try:
         import evdev
     except ImportError as error:
@@ -472,21 +477,73 @@ def listen_evdev_hotkey(_key_code: str) -> Iterator[HotkeyEvent]:
             "python-evdev is not installed. Install it to use global push-to-talk hotkeys."
         ) from error
 
-    devices = [evdev.InputDevice(path) for path in evdev.list_devices()]
-    keyboards = [device for device in devices if _device_has_keys(device)]
-    if not keyboards:
-        raise DaemonError("No readable input devices with key events found.")
-
     events: queue.Queue[HotkeyEvent] = queue.Queue()
-    for device in keyboards:
-        threading.Thread(
-            target=_read_evdev_device,
-            args=(device, events, evdev),
-            daemon=True,
-        ).start()
-
+    readers: dict[str, tuple[object, threading.Thread]] = {}
+    first_scan = True
     while True:
-        yield events.get()
+        _sync_evdev_readers(evdev, readers, events)
+        if first_scan:
+            if not readers:
+                raise DaemonError("No readable input devices with key events found.")
+            first_scan = False
+        try:
+            yield events.get(timeout=rescan_seconds)
+        except queue.Empty:
+            continue
+
+
+def _sync_evdev_readers(
+    evdev_module: object,
+    readers: dict[str, tuple[object, threading.Thread]],
+    events: queue.Queue[HotkeyEvent],
+) -> None:
+    for path, (device, thread) in list(readers.items()):
+        if _evdev_reader_is_live(device, thread):
+            continue
+        _close_evdev_device(device)
+        del readers[path]
+
+    try:
+        paths = evdev_module.list_devices()  # type: ignore[attr-defined]
+    except OSError:
+        return
+
+    for path in paths:
+        if path in readers:
+            continue
+        try:
+            device = evdev_module.InputDevice(path)  # type: ignore[attr-defined]
+        except OSError:
+            continue
+        if not _device_has_keys(device):
+            _close_evdev_device(device)
+            continue
+        thread = threading.Thread(
+            target=_read_evdev_device,
+            args=(device, events, evdev_module),
+            daemon=True,
+        )
+        thread.start()
+        readers[path] = (device, thread)
+
+
+def _evdev_reader_is_live(device: object, thread: threading.Thread) -> bool:
+    if not thread.is_alive():
+        return False
+    fd = getattr(device, "fd", None)
+    if not isinstance(fd, int):
+        return True
+    try:
+        return os.fstat(fd).st_nlink > 0
+    except OSError:
+        return False
+
+
+def _close_evdev_device(device: object) -> None:
+    close = getattr(device, "close", None)
+    if callable(close):
+        with contextlib.suppress(OSError):
+            close()
 
 
 def _read_evdev_device(
@@ -510,7 +567,9 @@ def _read_evdev_device(
                     key_code=key_code,
                 )
             )
-    except OSError:
+    except OSError as error:
+        path = getattr(device, "path", "<unknown>")
+        print(f"[voicium] input device detached: {path} ({error})", flush=True)
         return
 
 
